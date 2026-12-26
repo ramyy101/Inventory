@@ -31,3 +31,26 @@ jobs:
           trap 'kill $server || true' EXIT
           curl -fsS --retry 15 --retry-connrefused --retry-delay 1 http://127.0.0.1:5011/items
           python3 checks.py
+          python3 -m pip install playwright
+          python3 - <<'PY'
+          from playwright.sync_api import sync_playwright,expect
+          with sync_playwright() as pw:
+              browser=pw.chromium.launch(channel="chrome")
+              page=browser.new_page()
+              page.goto('http://127.0.0.1:5011/')
+              page.get_by_placeholder('Item name').fill('Display')
+              page.get_by_placeholder('Quantity').fill('7')
+              page.get_by_text('Save',exact=True).click()
+              expect(page.locator('article span')).to_have_text('Display × 7')
+              page.get_by_text('Edit',exact=True).click()
+              page.get_by_placeholder('Quantity').fill('9')
+              page.get_by_text('Save',exact=True).click()
+              expect(page.locator('article span')).to_have_text('Display × 9')
+              page.reload()
+              expect(page.locator('article span')).to_have_text('Display × 9')
+              page.on("dialog",lambda d:d.accept())
+              page.get_by_text('Delete',exact=True).click()
+              expect(page.locator('article')).to_have_count(0)
+              browser.close()
+              print("Browser create, edit, persistence and delete passed")
+          PY
