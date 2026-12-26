@@ -1,0 +1,33 @@
+name: Integration tests
+on:
+  workflow_dispatch:
+  push:
+    paths: ['.github/workflows/integration.yml']
+permissions:
+  contents: read
+jobs:
+  mysql:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+      - name: Create temporary MySQL database and run CRUD checks
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo systemctl start mysql
+          pass=$(openssl rand -hex 20)
+          echo "::add-mask::$pass"
+          mysql -uroot -proot -e "CREATE DATABASE inventory_test; CREATE USER 'tester'@'localhost' IDENTIFIED BY '$pass'; GRANT ALL ON inventory_test.* TO 'tester'@'localhost';"
+          export ConnectionStrings__Inventory="Server=localhost;Database=inventory_test;User ID=tester;Password=$pass"
+          dotnet build
+          dotnet run --no-build --urls http://127.0.0.1:5011 &
+          server=$!
+          trap 'kill $server || true' EXIT
+          curl -fsS --retry 15 --retry-connrefused --retry-delay 1 http://127.0.0.1:5011/items
+          python3 checks.py
