@@ -1,0 +1,26 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Inventory</title>
+<style>body{font:17px system-ui;max-width:660px;margin:9vh auto;padding:1em;background:#eff5f2;color:#183a32}form,article{background:white;padding:18px;border-radius:14px;margin:10px 0;display:flex;flex-wrap:wrap;gap:10px;align-items:center}span{flex:1;overflow-wrap:anywhere}input,button{padding:10px;border-radius:8px;border:1px solid #acc6c2;font:inherit;max-width:95%}button{background:#134e48;color:white;cursor:pointer}</style>
+<h1>Inventory</h1><form><input placeholder="Item name" required maxlength="120"><input type="number" min="0" max="2147483647" required placeholder="Quantity"><button>Save</button><button type="reset">Clear</button></form>
+<p role="alert"></p><main></main>
+<script>
+const form=document.querySelector('form'),[title,qty]=form.elements,list=document.querySelector('main');
+let selected=null;
+form.onreset=()=>selected=null;
+async function refresh(method='GET',id=null){
+ try{
+ const res=await fetch('/items'+(id?'/'+id:''),{method,headers:{'Content-Type':'application/json'},body:['PUT','POST'].includes(method)?JSON.stringify({name:title.value,quantity:+qty.value}):undefined});
+ if(!res.ok)throw Error('Check the item and try again.');
+ if(method!='GET'){form.reset();return refresh()}
+ const rows=await res.json();list.replaceChildren();document.querySelector('p').textContent=rows.length+' items';
+ for(const row of rows){
+ const line=document.createElement('article'),label=document.createElement('span');
+ label.textContent=row.name+' × '+row.quantity;line.append(label);
+ for(const action of ['Edit','Delete']){
+ const btn=document.createElement('button');btn.textContent=action;
+ btn.onclick=()=>{if(action==='Edit'){selected=row.id;title.value=row.name;qty.value=row.quantity;title.focus()}
+ else if(confirm('Delete '+row.name+'?'))refresh('DELETE',row.id)};
+ line.append(btn)}list.append(line)}
+ }catch(e){document.querySelector('p').textContent=e.message}
+}
+form.onsubmit=e=>{e.preventDefault();refresh(selected?'PUT':'POST',selected)};refresh();
+</script></html>
