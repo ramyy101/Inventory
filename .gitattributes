@@ -1,0 +1,5 @@
+# GitHub language statistics only. These rules do not change source files or diffs.
+
+# MSBuild output only. Include the browser client, API and Python checks.
+bin/** -linguist-detectable
+obj/** -linguist-detectable
