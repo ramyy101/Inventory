@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Operator sign in · Stockroom</title>
+    <link rel="stylesheet" href="stock.css" />
+  </head>
+  <body>
+    <header>
+      <nav>
+        <strong><span>◈</span> Stockroom</strong>
+      </nav>
+    </header>
+    <main>
+      <article class="login">
+        <h1>Operator sign in</h1>
+        <p>Enter your warehouse password to view stock and record movements.</p>
+        <form>
+          <input type="text" autocomplete="username" value="operator" hidden />
+          <label
+            >Warehouse password<input
+              type="password"
+              name="password"
+              autocomplete="current-password"
+              required
+              maxlength="128"
+          /></label>
+          <div class="error" role="alert"></div>
+          <button class="primary">Sign in</button>
+        </form>
+      </article>
+    </main>
+    <script src="login.js"></script>
+  </body>
+</html>

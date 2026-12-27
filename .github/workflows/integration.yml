@@ -2,7 +2,7 @@ name: Integration tests
 on:
   workflow_dispatch:
   push:
-    paths: ['.github/workflows/integration.yml']
+    paths: ['.github/workflows/integration.yml', '**.cs', 'wwwroot/**', 'checks.py']
 permissions:
   contents: read
 jobs:
@@ -25,19 +25,24 @@ jobs:
           echo "::add-mask::$pass"
           mysql -uroot -proot -e "CREATE DATABASE inventory_test; CREATE USER 'tester'@'localhost' IDENTIFIED BY '$pass'; GRANT ALL ON inventory_test.* TO 'tester'@'localhost';"
           export ConnectionStrings__Inventory="Server=localhost;Database=inventory_test;User ID=tester;Password=$pass"
+          export INVENTORY_PASSWORD=$(openssl rand -hex 24)
+          echo "::add-mask::$INVENTORY_PASSWORD"
           dotnet build
           dotnet run --no-build --urls http://127.0.0.1:5011 &
           server=$!
           trap 'kill $server || true' EXIT
-          curl -fsS --retry 15 --retry-connrefused --retry-delay 1 http://127.0.0.1:5011/items
+          curl -fsS --retry 15 --retry-connrefused --retry-delay 1 http://127.0.0.1:5011/login.html
           python3 checks.py
           python3 -m pip install playwright
           python3 - <<'PY'
+          import os
           from playwright.sync_api import sync_playwright,expect
           with sync_playwright() as pw:
               browser=pw.chromium.launch(channel="chrome")
               page=browser.new_page()
               page.goto('http://127.0.0.1:5011/')
+              page.locator('[name=password]').fill(os.environ['INVENTORY_PASSWORD'])
+              page.get_by_text('Sign in',exact=True).click()
               page.locator('#add').click()
               for field,value in [('name','Display'),('sku','MON-01'),('quantity','7'),('reorderPoint','8')]:
                   page.locator('[name='+field+']').fill(value)
@@ -61,6 +66,10 @@ jobs:
               expect(row).to_have_count(0)
               page.get_by_text('Movements',exact=True).click()
               expect(page.locator('tbody')).to_contain_text('Receiving test')
+              assert page.request.delete('http://127.0.0.1:5011/items/1').status==403
+              page.get_by_text('Sign out',exact=True).click()
+              expect(page.locator('[name=password]')).to_be_visible()
+              assert page.request.get('http://127.0.0.1:5011/items').status==401
               browser.close()
               print("Browser create, edit, persistence and delete passed")
           PY

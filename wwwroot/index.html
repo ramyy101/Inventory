@@ -1,67 +1,62 @@
-<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Stockroom • Inventory</title>
-<style>
-*{box-sizing:border-box}body{margin:0;background:#f5f7fa;color:#162940;font:15px Arial,sans-serif}header{background:#11293c;color:white}nav,main{max-width:1300px;margin:auto;padding:0 32px}nav,.row,section,footer{display:flex;align-items:center;gap:14px}nav{height:78px}strong{font-size:22px;margin-right:38px}strong span{color:#63dfca}button,input,select{padding:12px 16px;border:1px solid #dfe6ed;color:inherit;border-radius:8px;font:600 14px Arial;background:white}button{cursor:pointer}button:hover{border-color:#109581;color:#109581}nav button{background:none;color:#b1c2d1;border:none}nav button.on{background:#274156;color:white}nav small,.right{margin-left:auto}nav small{color:#8ee3d1}h1{font-size:32px;letter-spacing:-1px;margin:0 0 8px}p,small{color:#617389;margin:0}main{padding-top:38px}.primary,.primary:hover{background:#007969;color:white;border-color:transparent}section{margin:28px 0;display:grid;grid-template-columns:repeat(4,1fr)}article,.panel,dialog{background:white;border:1px solid #dfe6ed;border-radius:14px;overflow:hidden}article{padding:22px;color:#586a7b}article b{font-size:27px;display:block;color:#11293c;margin:12px 0}article:last-child{background:#143b47;color:white;border:0}article:last-child b,article:last-child small{color:#93efcf}.toolbar{padding:20px}input,select{font-weight:400}#search{width:340px}.scroll{overflow:auto}table{width:100%;border-collapse:collapse;text-align:left;white-space:nowrap}td,th{padding:15px 20px;border-top:1px solid #e9edf2}th{background:#f8fafc;color:#607385;font-size:12px}td button{padding:8px 12px;margin-left:5px}td small{display:block;margin-top:5px}td:last-child{text-align:right}em{background:#e2f6ef;color:#107460;border-radius:20px;padding:6px 11px;font:600 12px Arial}.low{background:#fff2d8;color:#945700}.out{background:#ffe7e9;color:#af3541}meter{width:80px;display:block;margin-top:4px;accent-color:#008e7e}footer{padding:18px 22px;color:#647589;font-size:13px;border-top:1px solid #eee}dialog{padding:28px;width:min(440px,96vw);color:inherit;overflow:auto}dialog::backdrop{background:#12273d80}label{display:block;margin:16px 0}label>*{display:block;width:100%;margin-top:6px}h2{margin-top:0}.error{color:#a73139;margin:10px 0}.plus{color:#007969}.minus{color:#bc4840}@media(max-width:800px){nav,main{padding:14px}nav{height:auto;flex-wrap:wrap}nav small{display:none}section{grid-template-columns:1fr 1fr}article{padding:12px}article b{font-size:20px}.row{flex-wrap:wrap}#search{width:100%}nav button{padding:8px}strong{width:100%}}
-</style>
-<header><nav><strong><span>◈</span> Stockroom</strong><button>Inventory</button><button>Reorder list</button><button>Movements</button><small>● &nbsp; Local warehouse</small></nav></header>
-<main><div class="row"><div><h1></h1><p id="desc"></p></div><button id="add" class="right primary">＋ Add product</button></div><section></section>
-<div class="panel"><div class="row toolbar"><input id="search" type="search" placeholder="Search product or SKU" aria-label="Search"><select id="filter" aria-label="Status"><option>All statuses</option><option>In stock</option><option>Low stock</option><option>Out of stock</option></select><button class="right" id="refresh">↻ Refresh</button></div>
-<div class="scroll"><table><thead></thead><tbody></tbody></table></div><footer></footer></div><div class="error" id="msg" role="alert"></div></main>
-<dialog><form><h2></h2><p></p><div id="fields"></div><div class="error" role="alert"></div><div class="row"><button type="button" id="cancel">Cancel</button><button class="right primary" type="submit"></button></div></form></dialog>
-<script>
-const $=q=>document.querySelector(q), modal=$('dialog'),form=$('form'), money=n=>'EGP '+(n/100).toLocaleString('en-US',{maximumFractionDigits:2});
-const esc=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
-let items=[],log=[],tab=0;
-async function api(path,method='GET',body){
- const r=await fetch(path,{method,headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
- if(!r.ok)throw Error(r.status===409?'Duplicate SKU or stock changed. Refresh and retry.':'Check the values and available stock.');
- return r.status===204?null:r.json()
-}
-async function refresh(){
- try{[items,log]=await Promise.all([api('/items'),api('/movements')]);$('#msg').textContent='';render()}
- catch(e){$('#msg').textContent='Could not load stock. Refresh to retry.'}
-}
-const statusOf=x=>!x.quantity?'Out of stock':x.quantity<=x.reorderPoint?'Low stock':'In stock';
-function render(){
- document.querySelectorAll('nav button').forEach((b,i)=>b.classList.toggle('on',i===tab));
- $('h1').textContent=['Inventory overview','Reorder list','Stock movements'][tab];
- $('#desc').textContent=['Monitor stock levels and record incoming and outgoing goods.','Suggested receipts bring each item to twice its minimum, or at least one unit.','Latest 200 entries, including opening balances and adjustments.'][tab];
- const low=items.filter(x=>x.quantity<=x.reorderPoint),out=low.filter(x=>!x.quantity).length;
- $('section').innerHTML=[['Products',items.length,'Distinct SKUs'],['Units on hand',items.reduce((a,x)=>a+x.quantity,0).toLocaleString('en-US'),'Across all products'],['Stock value',money(items.reduce((a,x)=>a+x.quantity*x.costCents,0)),'At unit cost'],['Needs attention',low.length,out+' out of stock · '+(low.length-out)+' running low']].map(([k,v,s])=>'<article>'+k+'<b>'+v+'</b><small>'+s+'</small></article>').join('');
- $('#filter').hidden=tab!==0;
- const rows=[items,low,log][tab].filter(x=>(x.name+' '+x.sku).toLowerCase().includes($('#search').value.trim().toLowerCase())&&(tab||!$('#filter').selectedIndex||statusOf(x)===$('#filter').value));
- $('thead').innerHTML='<tr>'+ (tab===2?['Product','Recorded (UTC)','Reason','Change','Balance']:['Product','On hand','Minimum','Unit cost',tab?'Suggested order':'Stock value','Status','']).map(x=>'<th>'+x+'</th>').join('')+'</tr>';
- $('tbody').innerHTML=rows.map(x=>{
- const name='<tr><td><b>'+esc(x.name)+'</b><small>'+esc(x.sku)+'</small></td>';
- if(tab===2)return name+'<td>'+esc(x.createdAt.slice(0,16).replace('T',' '))+'</td><td>'+esc(x.reason)+'</td><td class="'+(x.delta>0?'plus':'minus')+'">'+(x.delta>0?'+':'')+x.delta+'</td><td>'+x.balance+'</td></tr>';
- const count=Math.max(1,x.reorderPoint*2-x.quantity);
- return name+'<td>'+x.quantity+'<meter min="0" max="'+Math.max(1,x.reorderPoint*2,x.quantity)+'" value="'+x.quantity+'"></meter></td><td>'+x.reorderPoint+'</td><td>'+money(x.costCents)+'</td><td>'+(tab?count+' units · '+money(count*x.costCents):money(x.quantity*x.costCents))+'</td><td><em class="'+(!x.quantity?'out':x.quantity<=x.reorderPoint?'low':'')+'">'+statusOf(x)+'</em></td><td data-id="'+x.id+'"><button>'+(tab?'Receive':'Move stock')+'</button><button>Edit</button></td></tr>'
- }).join('');
- $('footer').textContent=rows.length?rows.length+(tab===2?' entries':' products'):'No results. Try another search or filter.'
-}
-document.querySelectorAll('nav button').forEach((b,i)=>b.onclick=()=>{tab=i;$('#search').value='';$('#filter').selectedIndex=0;render()});
-$('#search').oninput=$('#filter').onchange=render;
-$('#refresh').onclick=refresh;$('#add').onclick=()=>show('Add product',{});
-$('tbody').onclick=e=>{if(e.target.tagName==='BUTTON')show(e.target.textContent,items.find(x=>x.id===Number(e.target.parentNode.dataset.id)))};
-$('#cancel').onclick=()=>modal.close();
-function show(action,x){
- const move=['Receive','Move stock'].includes(action),remove=action==='Remove';
- $('dialog h2').textContent=action;
- $('dialog p').textContent=x.id?x.name+' · '+x.quantity+' on hand':'Enter the opening count and minimum stock level.';
- const field=(label,key,value,attrs)=>'<label>'+label+'<input required name="'+key+'" value="'+esc(value)+'" '+attrs+'></label>';
- const num='type="number" min="0" max="1000000"';
- $('#fields').innerHTML=remove?'This will remove the item and record its closing balance.':move?
- '<label>Direction<select name="direction"><option value="1">Receive stock</option><option value="-1">Issue stock</option></select></label>'+field('Units','units',tab===1?Math.max(1,2*x.reorderPoint-x.quantity):1,'type="number" min="1" max="1000000"')+field('Reason or reference','reason','','maxlength="120" placeholder="Purchase order or dispatch reference"'):
- field('Product name','name',x.name||'','maxlength="120"')+field('SKU','sku',x.sku||'','pattern="[a-zA-Z0-9_\\-]{1,32}"')+field('Quantity','quantity',x.quantity??0,num)+field('Minimum','reorderPoint',x.reorderPoint??0,num)+field('Unit cost (EGP)','cost',(x.costCents||0)/100,num+' step="0.01"')+(x.id?'<button type="button" id="remove">Remove item</button>':'');
- if($('#remove'))$('#remove').onclick=()=>show('Remove',x);
- const btn=$('form [type=submit]');btn.textContent=remove?'Confirm removal':move?'Record movement':'Save product';$('form .error').textContent='';
- form.onsubmit=async e=>{
- e.preventDefault();const d=Object.fromEntries(new FormData(form));btn.disabled=true;
- try{
- await api('/items'+(x.id?'/'+x.id:'')+(move?'/move':''),remove?'DELETE':move||!x.id?'POST':'PUT',remove?undefined:move?{delta:d.direction*d.units,reason:d.reason}:{name:d.name,sku:d.sku,quantity:+d.quantity,reorderPoint:+d.reorderPoint,costCents:Math.round(100*d.cost),version:x.version});
- modal.close();await refresh()
- }catch(e){$('form .error').textContent=e.message}finally{btn.disabled=false}
- };
- if(!modal.open)modal.showModal()
-}
-refresh()
-</script></html>
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" /><meta
+    name="viewport"
+    content="width=device-width,initial-scale=1"
+  /><title>Stockroom • Inventory</title>
+  <link rel="stylesheet" href="stock.css" />
+  <header>
+    <nav>
+      <strong><span>◈</span> Stockroom</strong><button>Inventory</button
+      ><button>Reorder list</button><button>Movements</button
+      ><small>● &nbsp; Local warehouse</small
+      ><button id="logout">Sign out</button>
+    </nav>
+  </header>
+  <main>
+    <div class="row">
+      <div>
+        <h1></h1>
+        <p id="desc"></p>
+      </div>
+      <button id="add" class="right primary">＋ Add product</button>
+    </div>
+    <section></section>
+    <div class="panel">
+      <div class="row toolbar">
+        <input
+          id="search"
+          type="search"
+          placeholder="Search product or SKU"
+          aria-label="Search"
+        /><select id="filter" aria-label="Status">
+          <option>All statuses</option>
+          <option>In stock</option>
+          <option>Low stock</option>
+          <option>Out of stock</option></select
+        ><button class="right" id="refresh">↻ Refresh</button>
+      </div>
+      <div class="scroll">
+        <table>
+          <thead></thead>
+          <tbody></tbody>
+        </table>
+      </div>
+      <footer></footer>
+    </div>
+    <div class="error" id="msg" role="alert"></div>
+  </main>
+  <dialog>
+    <form>
+      <h2></h2>
+      <p></p>
+      <div id="fields"></div>
+      <div class="error" role="alert"></div>
+      <div class="row">
+        <button type="button" id="cancel">Cancel</button
+        ><button class="right primary" type="submit"></button>
+      </div>
+    </form>
+  </dialog>
+  <script type="module" src="stock.js"></script>
+</html>
